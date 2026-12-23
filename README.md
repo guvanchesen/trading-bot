@@ -42,8 +42,8 @@ trading-bot/
 
 | Milestone | Description | Status |
 |---|---|---|
-| M1 | Project proposal and repository setup | In progress |
-| M2 | Data loader and indicators | Planned |
+| M1 | Project proposal and repository setup | Done |
+| M2 | Data loader and indicators | Done |
 | M3 | Strategies and backtesting engine | Planned |
 | M4 | Risk management and metrics | Planned |
 | M5 | API and dashboard | Planned |
@@ -51,4 +51,33 @@ trading-bot/
 
 ## How to run
 
-Setup instructions will be added in Milestone 2.
+Requires Python 3.10 or newer.
+
+```bash
+# 1. Create and activate a virtual environment
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+
+# 2. Install the libraries
+pip install -r requirements.txt
+
+# 3. Run the tests
+pytest
+
+# 4. Download prices, calculate indicators and save a chart
+python main.py                   # AAPL, last 5 years
+python main.py --ticker BTC-USD  # Bitcoin
+```
+
+The chart is saved in `output/`, and downloaded prices are cached in `data/raw/`.
+
+## Indicators (Milestone 2)
+
+| Indicator | Function | Algorithm | Time |
+|---|---|---|---|
+| Simple Moving Average | `sma()` | Sliding window with a running total | O(n) |
+| Exponential Moving Average | `ema()` | One pass, starts from the SMA | O(n) |
+| Relative Strength Index | `rsi()` | Wilder's smoothing of gains and losses | O(n) |
+| Bollinger Bands | `bollinger_bands()` | Sliding window with running sum and sum of squares | O(n) |
+
+The tests check the results against pandas, against small examples calculated by hand, and that no indicator uses future data (no look-ahead bias).
