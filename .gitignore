@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Downloaded data and generated charts
+data/raw/
+output/*
+!output/.gitkeep
+
+# macOS
+.DS_Store
