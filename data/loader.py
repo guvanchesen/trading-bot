@@ -1,10 +1,3 @@
-"""
-Data loader: downloads historical daily prices and saves them as CSV files.
-
-The first time we ask for a ticker, we download it from Yahoo Finance.
-After that, we read the saved CSV file (cache), so we do not download again.
-"""
-
 from pathlib import Path
 
 import pandas as pd
