@@ -44,7 +44,7 @@ trading-bot/
 |---|---|---|
 | M1 | Project proposal and repository setup | Done |
 | M2 | Data loader and indicators | Done |
-| M3 | Strategies and backtesting engine | Planned |
+| M3 | Strategies and backtesting engine | Done |
 | M4 | Risk management and metrics | Planned |
 | M5 | API and dashboard | Planned |
 | M6 | Testing, Docker, CI/CD, final report | Planned |
@@ -67,9 +67,11 @@ pytest
 # 4. Download prices, calculate indicators and save a chart
 python main.py                   # AAPL, last 5 years
 python main.py --ticker BTC-USD  # Bitcoin
+python main.py --strategy rsi_mean_reversion   # draw this strategy's trades
+python main.py --fee 0.2         # trading fee 0.2 % per trade
 ```
 
-The chart is saved in `output/`, and downloaded prices are cached in `data/raw/`.
+The charts are saved in `output/`, and downloaded prices are cached in `data/raw/`.
 
 ## Indicators (Milestone 2)
 
@@ -81,3 +83,18 @@ The chart is saved in `output/`, and downloaded prices are cached in `data/raw/`
 | Bollinger Bands | `bollinger_bands()` | Sliding window with running sum and sum of squares | O(n) |
 
 The tests check the results against pandas, against small examples calculated by hand, and that no indicator uses future data (no look-ahead bias).
+
+## Strategies and backtesting (Milestone 3)
+
+| Strategy | Buy when | Sell when |
+|---|---|---|
+| `ma_crossover` | SMA 20 crosses above SMA 50 | SMA 20 crosses below SMA 50 |
+| `rsi_mean_reversion` | RSI falls below 30 | RSI rises above 70 |
+| `bollinger_breakout` | Close goes above the upper band | Close falls below the middle band |
+
+The backtesting engine (`backtest/engine.py`) replays the prices day by day in O(n):
+a decision made with today's closing price is executed at the next day's opening price,
+so no strategy can use future data. Every trade pays a fee (0.1 % by default).
+
+Metrics: final value, total return, maximum drawdown, number of trades, win rate,
+and a buy-and-hold benchmark.
