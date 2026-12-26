@@ -45,7 +45,7 @@ trading-bot/
 | M1 | Project proposal and repository setup | Done |
 | M2 | Data loader and indicators | Done |
 | M3 | Strategies and backtesting engine | Done |
-| M4 | Risk management and metrics | Planned |
+| M4 | Risk management and metrics | Done |
 | M5 | API and dashboard | Planned |
 | M6 | Testing, Docker, CI/CD, final report | Planned |
 
@@ -69,6 +69,8 @@ python main.py                   # AAPL, last 5 years
 python main.py --ticker BTC-USD  # Bitcoin
 python main.py --strategy rsi_mean_reversion   # draw this strategy's trades
 python main.py --fee 0.2         # trading fee 0.2 % per trade
+python main.py --stop-loss 8 --take-profit 20 --position-size 50
+python main.py --optimize        # grid search + walk-forward test
 ```
 
 The charts are saved in `output/`, and downloaded prices are cached in `data/raw/`.
@@ -98,3 +100,29 @@ so no strategy can use future data. Every trade pays a fee (0.1 % by default).
 
 Metrics: final value, total return, maximum drawdown, number of trades, win rate,
 and a buy-and-hold benchmark.
+
+## Risk management and optimization (Milestone 4)
+
+**Risk rules** (all optional, in `backtest/engine.py`):
+
+| Option | Meaning |
+|---|---|
+| `--position-size 50` | Invest only 50 % of the account in each trade |
+| `--stop-loss 8` | Sell when the price is 8 % below the buy price |
+| `--take-profit 20` | Sell when the price is 20 % above the buy price |
+
+Stop-loss and take-profit are checked with the closing price and executed at the next day's open.
+After a stop, the engine waits until the strategy itself says "sell" before buying again.
+
+**New metric:** Sharpe ratio = mean daily return / standard deviation of daily returns × √252.
+
+**Optimization** (`optimize/optimizer.py`, run with `--optimize`):
+
+| Method | What it does | Time |
+|---|---|---|
+| Grid search | Tries every setting combination, keeps the best Sharpe ratio | O(p × n) |
+| Train/test split | Optimizes on the first 70 %, checks on the unseen last 30 % | O(p × n) |
+| Walk-forward test | Optimizes on 2 years, trades the next 6 months, moves forward, repeats | O(w × p × n) |
+
+p = setting combinations, n = days, w = walk-forward windows.
+The walk-forward result is compared with buy-and-hold over exactly the same days.

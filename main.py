@@ -8,9 +8,18 @@ import matplotlib.pyplot as plt
 
 import pandas as pd
 
-from backtest.engine import buy_and_hold_return_pct, run_backtest, summarize
+from backtest.engine import (
+    RiskRules,
+    buy_and_hold,
+    max_drawdown_pct,
+    run_backtest,
+    sharpe_ratio,
+    summarize,
+    total_return_pct,
+)
 from data.loader import load_prices, load_prices_from_csv
 from indicators.indicators import add_all_indicators
+from optimize.optimizer import train_test_optimize, walk_forward
 from strategies.strategies import STRATEGIES
 
 OUTPUT_DIR = Path(__file__).parent / "output"
@@ -98,13 +107,46 @@ def save_backtest_chart(table, results: dict, strategy_name: str, ticker: str) -
     return file_path
 
 
-def run_all_strategies(table, fee_pct: float) -> dict:
+def run_all_strategies(table, fee_pct: float, risk: RiskRules) -> dict:
     """Run every strategy through the backtesting engine. Returns {name: result}."""
     results = {}
     for name, strategy in STRATEGIES.items():
         position = strategy(table)
-        results[name] = run_backtest(table, position, fee_pct=fee_pct)
+        results[name] = run_backtest(table, position, fee_pct=fee_pct, risk=risk)
     return results
+
+
+def run_optimization(table, fee_pct: float, risk: RiskRules) -> None:
+    """Grid search with train/test split, then the walk-forward test."""
+    print("\n=== Optimization: best settings on the first 70 %, checked on the last 30 % ===")
+    rows = [train_test_optimize(table, name, fee_pct=fee_pct, risk=risk) for name in STRATEGIES]
+    print(pd.DataFrame(rows).set_index("Strategy").to_string())
+
+    print("\n=== Walk-forward test: optimize on 2 years, trade the next 6 months, repeat ===")
+    summary = []
+    for name in STRATEGIES:
+        result = walk_forward(table, name, fee_pct=fee_pct, risk=risk)
+        summary.append({
+            "Strategy": name,
+            "Return %": round(total_return_pct(result.equity), 2),
+            "Max drawdown %": round(max_drawdown_pct(result.equity), 2),
+            "Sharpe": round(sharpe_ratio(result.equity), 2),
+            "Windows": len(result.windows),
+        })
+
+    # Buy and hold over exactly the same days, for a fair comparison
+    same_days = table.loc[result.equity.index]
+    benchmark = buy_and_hold(same_days, fee_pct=fee_pct).equity
+    summary.append({
+        "Strategy": "buy_and_hold",
+        "Return %": round(total_return_pct(benchmark), 2),
+        "Max drawdown %": round(max_drawdown_pct(benchmark), 2),
+        "Sharpe": round(sharpe_ratio(benchmark), 2),
+        "Windows": "-",
+    })
+    first_day, last_day = result.equity.index[0].date(), result.equity.index[-1].date()
+    print(f"Traded period: {first_day} to {last_day}")
+    print(pd.DataFrame(summary).set_index("Strategy").to_string())
 
 
 def main():
@@ -118,7 +160,17 @@ def main():
         help="Strategy whose buy/sell points are drawn on the chart",
     )
     parser.add_argument("--fee", type=float, default=0.1, help="Trading fee in percent")
+    parser.add_argument("--position-size", type=float, default=100, help="Percent of the account per trade")
+    parser.add_argument("--stop-loss", type=float, help="Sell after this percent loss, e.g. 8")
+    parser.add_argument("--take-profit", type=float, help="Sell after this percent gain, e.g. 20")
+    parser.add_argument("--optimize", action="store_true", help="Run grid search and walk-forward test")
     args = parser.parse_args()
+
+    risk = RiskRules(
+        position_size_pct=args.position_size,
+        stop_loss_pct=args.stop_loss,
+        take_profit_pct=args.take_profit,
+    )
 
     # 1. Get the prices
     if args.csv:
@@ -143,17 +195,26 @@ def main():
     print(f"\nChart saved to {chart_path}")
 
     # 5. Backtest every strategy and compare with buy-and-hold
-    results = run_all_strategies(table, args.fee)
+    results = run_all_strategies(table, args.fee, risk)
     rows = [summarize(name, result) for name, result in results.items()]
+    rows.append(summarize("buy_and_hold", buy_and_hold(table, fee_pct=args.fee)))
     comparison = pd.DataFrame(rows).set_index("Strategy")
 
-    print(f"\nBacktest results (start 10,000, fee {args.fee}% per trade):")
+    rules = f"position size {risk.position_size_pct:g}%"
+    if risk.stop_loss_pct is not None:
+        rules += f", stop-loss {risk.stop_loss_pct:g}%"
+    if risk.take_profit_pct is not None:
+        rules += f", take-profit {risk.take_profit_pct:g}%"
+    print(f"\nBacktest results (start 10,000, fee {args.fee}% per trade, {rules}):")
     print(comparison.to_string())
-    print(f"\nBuy and hold return: {buy_and_hold_return_pct(table):.2f} %")
 
     # 6. Save the backtest chart
     backtest_path = save_backtest_chart(table, results, args.strategy, ticker)
     print(f"Backtest chart saved to {backtest_path}")
+
+    # 7. Optional: parameter optimization
+    if args.optimize:
+        run_optimization(table, args.fee, risk)
 
 
 if __name__ == "__main__":
